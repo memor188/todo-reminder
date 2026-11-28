@@ -57,6 +57,9 @@ class DbService {
         remind_before_minutes INTEGER NOT NULL DEFAULT 10
       )
     ''');
+    // 上面 courses 的 DEFAULT 10 是历史兼容值，别跟着 defaultCourseLeadMinutes(30) 改：
+    // 正常路径都经 Course 模型显式写入提前量，这个 DEFAULT 只在裸 SQL 插入时兜底；
+    // 老库 v5→v6 迁移也用 10（见下方 _upgradeTables），免得老课程提醒突然提前 20 分钟。
     await db.execute('''
       CREATE TABLE events(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -91,6 +94,8 @@ class DbService {
   /// v5 → v6：课程补 remind_before_minutes（课程提前量可配置，2026-11-23）。
   ///   默认值给 10 而不是 0——加字段前课程就是固定提前 10 分钟，
   ///   老用户升级后提醒时刻不能突然变成上课那一秒。
+  ///   2026-11-28 起新建课程默认改成 30，但这里迁移仍给 10：老库里的课
+  ///   本来就是 10，升级不该偷偷改用户的提醒时刻。两者是有意不同。
   ///
   /// 每步都用 PRAGMA 先查列，避免「列已存在」时 ALTER 报错。
   Future<void> _upgradeTables(

@@ -152,8 +152,7 @@ class _ManualInputScreenState extends State<ManualInputScreen> {
           _note.text = item.note ?? '';
           _teacher.text = item.teacher ?? '';
           _weeks.text = item.weeks ?? '';
-          // 课程提前量（2026-11-23）：编辑时要把老值带回来，不然一保存
-          // 就被默认 10 分钟覆盖掉。
+          // 课程提前量：编辑时要把老值带回来，不然一保存就被新默认值覆盖掉。
           _leadMinutes = item.remindBeforeMinutes;
           // 学期起止正好等于某个方案时选中它，让用户看清这门课挂在哪学期。
           for (final plan in _plans) {
@@ -569,7 +568,7 @@ class _ManualInputScreenState extends State<ManualInputScreen> {
                       labelText: '提前提醒',
                       // 2026-11-23：课程也能选了。三类默认值不同，提示跟着变。
                       helperText: switch (_type) {
-                        InputType.course => '课程默认提前 10 分钟',
+                        InputType.course => '课程默认提前 30 分钟',
                         InputType.task => '任务默认到点',
                         _ => '事件默认提前 15 分钟',
                       },

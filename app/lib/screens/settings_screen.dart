@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -39,6 +40,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _includeConfig = false;
   bool _notifySound = false;
   bool _loading = true;
+
+  /// API key 是密码框（obscureText），不少 Android 输入法在密码框下长按不弹
+  /// 「粘贴」菜单。给个显式按钮读剪贴板，顺带一个眼睛按钮核对粘贴结果。
+  bool _showKey = false;
+
+  Future<void> _pasteKey() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (text.isEmpty) {
+      _toast('剪贴板里没有文字');
+      return;
+    }
+    setState(() => _apiKey.text = text);
+    _toast('已粘贴（点眼睛可核对）');
+  }
 
   @override
   void initState() {
@@ -261,10 +277,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
         TextField(
           key: const Key('settings_key'),
           controller: _apiKey,
-          obscureText: true,
-          decoration: const InputDecoration(
+          obscureText: !_showKey,
+          decoration: InputDecoration(
             labelText: 'API key',
-            border: OutlineInputBorder(),
+            border: const OutlineInputBorder(),
+            // 密码框在部分输入法下长按不出粘贴菜单，显式给两个按钮。
+            suffixIcon: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  key: const Key('settings_key_paste'),
+                  tooltip: '从剪贴板粘贴',
+                  icon: const Icon(Icons.content_paste_rounded),
+                  onPressed: _pasteKey,
+                ),
+                IconButton(
+                  key: const Key('settings_key_toggle'),
+                  tooltip: _showKey ? '隐藏 key' : '显示 key',
+                  icon: Icon(_showKey
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined),
+                  onPressed: () => setState(() => _showKey = !_showKey),
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 12),

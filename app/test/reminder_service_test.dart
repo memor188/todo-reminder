@@ -226,8 +226,8 @@ void main() {
       );
 
       expect(result.scheduled, maxCourseReminderSlots);
-      expect(sink.scheduled.first.at, DateTime(2026, 9, 7, 7, 50));
-      expect(sink.scheduled.first.body, '还有 10 分钟：高等数学A（E302）');
+      expect(sink.scheduled.first.at, DateTime(2026, 9, 7, 7, 30));
+      expect(sink.scheduled.first.body, '还有 30 分钟：高等数学A（E302）');
       expect(
         sink.scheduled.map((c) => c.id),
         List.generate(

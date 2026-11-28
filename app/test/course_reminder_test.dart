@@ -50,7 +50,7 @@ void main() {
   });
 
   group('每周同一节课展开', () {
-    test('8 周视野排 8 次，每次都是周一上课前 10 分钟', () {
+    test('8 周视野排 8 次，每次都是周一上课前 30 分钟', () {
       final reminders = planCourseReminders(
         course: course(),
         now: mondayEarly,
@@ -69,7 +69,7 @@ void main() {
       ]);
       for (final reminder in reminders) {
         expect(reminder.fireAt.hour, 7);
-        expect(reminder.fireAt.minute, 50);
+        expect(reminder.fireAt.minute, 30);
       }
     });
 
@@ -89,7 +89,7 @@ void main() {
     test('正文带地点，省得再点开 App 查教室', () {
       final reminders = planCourseReminders(course: course(), now: mondayEarly);
       expect(reminders.first.title, '高等数学A');
-      expect(reminders.first.body, '还有 10 分钟：高等数学A（E302）');
+      expect(reminders.first.body, '还有 30 分钟：高等数学A（E302）');
     });
 
     test('没填地点时正文不带括号', () {
@@ -97,7 +97,7 @@ void main() {
         course: course(location: null),
         now: mondayEarly,
       );
-      expect(reminders.first.body, '还有 10 分钟：高等数学A');
+      expect(reminders.first.body, '还有 30 分钟：高等数学A');
     });
 
     test('提前量 0 表示到点提醒，正文说「到点了」', () {
@@ -187,7 +187,7 @@ void main() {
         course: course(semesterStart: '2026-09-14'),
         now: mondayEarly,
       );
-      expect(reminders.first.fireAt, DateTime(2026, 9, 14, 7, 50));
+      expect(reminders.first.fireAt, DateTime(2026, 9, 14, 7, 30));
       expect(reminders.length, 7); // 09-14 起 7 个周一落在视野内
       expect(
         reminders.every((r) => !r.fireAt.isBefore(DateTime(2026, 9, 14))),
@@ -198,7 +198,7 @@ void main() {
 
   group('当天这节课的提醒点已经过了', () {
     test('跳过今天，不立刻补一条，从下周开始', () {
-      // 08:00 上课、提前 10 分钟 → 07:50 该响，但现在已经 09:00 了。
+      // 08:00 上课、默认提前 30 分钟 → 07:30 该响，但现在已经 09:00 了。
       final reminders = planCourseReminders(
         course: course(),
         now: DateTime(2026, 9, 7, 9, 0),
@@ -236,8 +236,8 @@ void main() {
 
   // 2026-11-23：课程提前量可配置，数据层要能存、能读、老数据不炸。
   group('课程提前量字段', () {
-    test('默认 10 分钟，且落在可选档位里', () {
-      expect(course().remindBeforeMinutes, 10);
+    test('默认 30 分钟，且落在可选档位里', () {
+      expect(course().remindBeforeMinutes, 30);
       expect(leadMinuteOptions, contains(defaultCourseLeadMinutes));
     });
 
@@ -247,9 +247,9 @@ void main() {
       expect(restored.remindBeforeMinutes, 30);
     });
 
-    test('老库/老备份没有这一列时回落 10 分钟', () {
+    test('老库/老备份没有这一列时回落到当前默认值', () {
       final oldMap = course().toMap()..remove('remind_before_minutes');
-      expect(Course.fromMap(oldMap).remindBeforeMinutes, 10);
+      expect(Course.fromMap(oldMap).remindBeforeMinutes, 30);
     });
 
     test('自定义提前量直接改变排程时刻', () {

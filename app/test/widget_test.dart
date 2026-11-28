@@ -533,6 +533,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('设置页 API key 有粘贴和显隐按钮，眼睛能切换遮蔽',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(buildApp(db: FakeDbService()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('settings_key')), findsOneWidget);
+    expect(find.byKey(const Key('settings_key_paste')), findsOneWidget);
+    expect(find.byKey(const Key('settings_key_toggle')), findsOneWidget);
+
+    // 初始是密码框（遮蔽），点眼睛后切换为明文。
+    TextField keyField() =>
+        tester.widget<TextField>(find.byKey(const Key('settings_key')));
+    expect(keyField().obscureText, isTrue);
+    await tester.tap(find.byKey(const Key('settings_key_toggle')));
+    await tester.pumpAndSettle();
+    expect(keyField().obscureText, isFalse);
+    await tester.tap(find.byKey(const Key('settings_key_toggle')));
+    await tester.pumpAndSettle();
+    expect(keyField().obscureText, isTrue);
+  });
+
   testWidgets('AI 页示例按钮能一键填入样例文本', (WidgetTester tester) async {
     await tester.pumpWidget(buildApp(db: FakeDbService()));
     await tester.pumpAndSettle();

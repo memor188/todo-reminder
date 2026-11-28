@@ -1,8 +1,9 @@
-/// 课程提醒的默认提前量：从宿舍走到教学楼大概 10 分钟。
+/// 课程提醒的默认提前量：2026-11-28 用户要求从 10 改成 30 分钟。
 ///
 /// 2026-11-23 之前这个值写死在 `reminder_plan.dart` 里、用户改不了；
 /// 现在下沉到 Course 模型，作为字段默认值，录入页就能像事件/任务一样选。
-const int defaultCourseLeadMinutes = 10;
+/// 注意：只影响新建课程；已有课程把旧值存进了数据库，不会被这个常量改动。
+const int defaultCourseLeadMinutes = 30;
 
 /// 课程：周期规则，改一次等于改整个学期。
 class Course {
@@ -46,7 +47,7 @@ class Course {
   final int weekParity;
 
   /// 提前多少分钟响提醒（2026-11-23 用户要求课程也能调）。
-  /// 0 = 到点提醒；默认 10 分钟，和改动前写死的行为一致。
+  /// 0 = 到点提醒；默认 30 分钟（2026-11-28 由 10 改来）。
   final int remindBeforeMinutes;
 
   Map<String, Object?> toMap() => {
