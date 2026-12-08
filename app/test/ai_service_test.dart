@@ -83,6 +83,9 @@ void main() {
       expect(prompt, contains('月.日'));
       expect(prompt, contains('time 填 null'));
       expect(prompt, contains('items'));
+      expect(prompt, contains('每一个日期'));
+      expect(prompt, contains('dates'));
+      expect(prompt, contains('绝不能只输出第一条'));
     });
 
     test('一句多件事解析成多条草稿，顺序保持', () async {
@@ -307,6 +310,47 @@ void main() {
         throwsA(isA<AiException>()),
       );
       expect(called, isFalse);
+    });
+
+    test('系列课的多个日期全部解析进 dates（不再只留第一条）', () async {
+      final client = MockClient((_) async => okResponse({
+            'items': [
+              {
+                'type': 'course',
+                'title': '柔并济-工程太极',
+                'date': '2026-12-12',
+                'dates': ['2026-12-12', '2026-12-19', '2026-12-26'],
+                'time': '15:00',
+                'end_time': '17:30',
+                'day_of_week': 6,
+                'location': '东海岸b栋宿舍楼一楼架空层',
+              }
+            ]
+          }));
+      final drafts = await serviceFor(client).parse('三次太极课');
+      expect(drafts, hasLength(1));
+      expect(drafts.single.type, DraftType.course);
+      expect(drafts.single.date, '2026-12-12');
+      expect(drafts.single.dates, [
+        '2026-12-12',
+        '2026-12-19',
+        '2026-12-26',
+      ]);
+    });
+
+    test('dates 里的脏日期被过滤，干净日期保留', () async {
+      final client = MockClient((_) async => okResponse({
+            'items': [
+              {
+                'type': 'course',
+                'title': '系列课',
+                'date': '2026-12-12',
+                'dates': ['2026-12-12', '下周三', '2026-12-26'],
+              }
+            ]
+          }));
+      final drafts = await serviceFor(client).parse('系列课');
+      expect(drafts.single.dates, ['2026-12-12', '2026-12-26']);
     });
 
     test('AI 返回非 JSON 时抛可读异常', () async {

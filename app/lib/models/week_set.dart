@@ -107,6 +107,28 @@ class WeekSet {
     return format(weeks);
   }
 
+  /// 一组具体日期 → 紧凑周次写法（AI 对话的系列课用）。
+  ///
+  /// 起始日是学期第一周的周一；日期落在第 N 周 = (日期-起始日).inDays ~/ 7 + 1。
+  /// 例：起始 2026-09-07，dates=[12-12, 12-19, 12-26] → 第 14/15/16 周 → `14-16`。
+  /// 有日期解析不了或落在第 0 周/超上限就返回 null——不猜，交给用户手填。
+  static String? fromDates(Iterable<String> dates, String semesterStart) {
+    final start = DateTime.tryParse(semesterStart);
+    if (start == null) return null;
+    final weeks = <int>{};
+    for (final text in dates) {
+      final day = DateTime.tryParse(text);
+      if (day == null) return null;
+      final diff = day.difference(start).inDays;
+      if (diff < 0) return null; // 早于学期开始，多半是 AI 把年份搞错了
+      final week = diff ~/ 7 + 1;
+      if (week < 1 || week > maxWeek) return null;
+      weeks.add(week);
+    }
+    if (weeks.isEmpty) return null;
+    return format(weeks);
+  }
+
   /// 相邻周次是否连续（用于把碎片化的周次压成范围）。
   static bool isContiguous(Iterable<int> weeks) {
     final sorted = weeks.toSet().toList()..sort();

@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 
 import '../models/course.dart';
 import '../models/event_item.dart';
+import '../models/semester_plan.dart';
 import '../models/task.dart';
 import '../models/timeline.dart';
+import '../models/week_set.dart';
 import '../services/ai_service.dart';
 import '../services/db_service.dart';
 import '../services/notification_service.dart';
@@ -58,12 +60,19 @@ class AiChatScreen extends StatefulWidget {
 
 /// 一张草稿卡自己的状态（控制器独立，互不干扰）。
 class DraftCard {
-  DraftCard(this.draft)
+  DraftCard(this.draft, {String? semesterStart})
     : type = draft.type,
       dayOfWeek = draft.dayOfWeek ?? DateTime.now().weekday,
       weekParity = 0 {
     title.text = draft.title;
     date.text = draft.date ?? '';
+    // AI 吐出多个具体日期时，本机换算成周次让用户核对/手改；
+    // 拿不到学期起始日就留空，入库时回落成老语义（每周循环）。
+    if (draft.type == DraftType.course &&
+        draft.dates.isNotEmpty &&
+        semesterStart != null) {
+      weeks.text = WeekSet.fromDates(draft.dates, semesterStart) ?? '';
+    }
     time.text = draft.time ?? '';
     endTime.text = draft.endTime ?? '';
     location.text = draft.location ?? '';
@@ -77,6 +86,8 @@ class DraftCard {
   final endTime = TextEditingController();
   final location = TextEditingController();
   final note = TextEditingController();
+  /// 精确上课周次，如 `14-16`。非空时优先于单双周按钮。
+  final weeks = TextEditingController();
   DraftType type;
   int dayOfWeek;
   int weekParity;
@@ -88,6 +99,7 @@ class DraftCard {
     endTime.dispose();
     location.dispose();
     note.dispose();
+    weeks.dispose();
   }
 }
 
@@ -169,6 +181,22 @@ class _AiChatScreenState extends State<AiChatScreen> {
     return 'image/jpeg';
   }
 
+  /// 选覆盖首次日期的学期方案；没有就选日期最近的一套。
+  /// 一套都没有返回 null —— 草稿的 weeks 留空，入库走老语义。
+  static String? _semesterStartFor(String? date, List<SemesterPlan> plans) {
+    if (plans.isEmpty) return null;
+    final day = date == null ? null : DateTime.tryParse(date);
+    if (day == null) return plans.first.start;
+    for (final plan in plans) {
+      final from = DateTime.tryParse(plan.start);
+      final to = DateTime.tryParse(plan.end);
+      if (from != null && to != null && !day.isBefore(from) && !day.isAfter(to)) {
+        return plan.start;
+      }
+    }
+    return plans.first.start;
+  }
+
   Future<void> _runParse(
     String text, {
     List<int>? imageBytes,
@@ -187,8 +215,12 @@ class _AiChatScreenState extends State<AiChatScreen> {
         imageMime: imageMime,
       );
       if (!mounted) return;
+      final plans = widget.settings.semesterPlans;
       setState(() {
-        _drafts.addAll(drafts.map(DraftCard.new));
+        _drafts.addAll(drafts.map((d) => DraftCard(
+              d,
+              semesterStart: _semesterStartFor(d.date, plans),
+            )));
         _messages.add('AI：解析出 ${drafts.length} 条草稿，请核对后逐条确认。');
       });
     } catch (e) {
@@ -305,9 +337,22 @@ class _AiChatScreenState extends State<AiChatScreen> {
           break;
         case DraftType.course:
           final today = DateTime.now();
-          final start = dateText.isEmpty ? dateKey(today) : dateText;
+          final weeks = card.weeks.text.trim();
+          // weeks 是相对「学期第一周」算的，所以 semesterStart 必须用学期方案
+          // 的起始日；拿首次上课日当起始日会让第 14 周再往后偏 13 周。
+          final plans = widget.settings.semesterPlans;
+          final start = weeks.isNotEmpty
+              ? (_semesterStartFor(card.draft.date, plans) ??
+                  (dateText.isEmpty ? dateKey(today) : dateText))
+              : (dateText.isEmpty ? dateKey(today) : dateText);
+          // 有精确周次时，学期末只需要盖住最后一次课；否则维持老语义 +120 天。
+          final lastDate = card.draft.dates.isEmpty
+              ? null
+              : DateTime.tryParse(card.draft.dates.last);
           final semesterEnd = dateKey(
-            DateTime.parse(start).add(const Duration(days: 120)),
+            lastDate != null && weeks.isNotEmpty
+                ? lastDate.add(const Duration(days: 7))
+                : DateTime.parse(start).add(const Duration(days: 120)),
           );
           await widget.db.insertCourse(
             Course(
@@ -323,6 +368,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
               semesterStart: start,
               semesterEnd: semesterEnd,
               weekParity: card.weekParity,
+              weeks: weeks.isEmpty ? null : weeks,
             ),
           );
           break;
@@ -478,6 +524,14 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 ],
                 onChanged: (value) =>
                     setState(() => card.dayOfWeek = value ?? 1),
+              ),
+              TextField(
+                key: Key('ai_draft_weeks_$index'),
+                controller: card.weeks,
+                decoration: const InputDecoration(
+                  labelText: '上课周次（如 14-16，可空）',
+                  helperText: '填了就只在这几周响；留空才用下面的每周/单双周',
+                ),
               ),
               SegmentedButton<int>(
                 segments: const [

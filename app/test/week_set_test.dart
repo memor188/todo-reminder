@@ -119,6 +119,39 @@ void main() {
     });
   });
 
+  group('fromDates：AI 对话系列课的日期→周次换算', () {
+    const start = '2026-09-07'; // 第一周周一
+    test('三个连续周六压成区间', () {
+      expect(
+        WeekSet.fromDates(['2026-12-12', '2026-12-19', '2026-12-26'], start),
+        '14-16',
+      );
+    });
+    test('跳周的日期列成逗号分隔', () {
+      expect(
+        WeekSet.fromDates(['2026-12-12', '2026-12-19', '2027-01-09'], start),
+        '14,15,18',
+      );
+    });
+    test('锁定三次后，第 17 周不再命中（响完即停）', () {
+      final spec = WeekSet.fromDates(
+        ['2026-12-12', '2026-12-19', '2026-12-26'],
+        start,
+      )!;
+      final set = WeekSet.tryParse(spec)!;
+      expect(set.contains(14), isTrue);
+      expect(set.contains(15), isTrue);
+      expect(set.contains(16), isTrue);
+      expect(set.contains(17), isFalse, reason: '第四次课不该再响');
+    });
+
+    test('早于学期开始或坏日期返回 null（不猜）', () {
+      expect(WeekSet.fromDates(['2026-08-01'], start), isNull);
+      expect(WeekSet.fromDates(['不是日期'], start), isNull);
+      expect(WeekSet.fromDates([], start), isNull);
+    });
+  });
+
   group('isContiguous', () {
     test('连续为真', () => expect(WeekSet.isContiguous([3, 4, 5]), isTrue));
     test('跳周为假', () => expect(WeekSet.isContiguous([3, 5]), isFalse));

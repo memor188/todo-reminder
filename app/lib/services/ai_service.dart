@@ -82,6 +82,7 @@ class AiDraft {
     required this.type,
     required this.title,
     this.date,
+    this.dates = const [],
     this.time,
     this.endTime,
     this.dayOfWeek,
@@ -92,7 +93,10 @@ class AiDraft {
 
   final DraftType type;
   final String title;
-  final String? date; // yyyy-MM-dd
+  final String? date; // yyyy-MM-dd（首次）
+  /// 系列课/系列事件的全部日期，如 12/12、12/19、12/26 三条。
+  /// 空 = 单次（或按 day_of_week 无限循环的老语义）。
+  final List<String> dates;
   final String? time; // HH:mm
   final String? endTime;
   final int? dayOfWeek;
@@ -150,8 +154,12 @@ class AiService {
 类型：
 - event：到点必须在那 —— 考试、讲座、会议、面试、火车航班。
 - task：当天做完即可 —— 写作业、取快递、交材料、买东西。
-- course：每周固定上课 —— 填 day_of_week 与 time/end_time，date 填首次上课日。
+- course：上课/系列课程 —— 填 day_of_week 与 time/end_time，date 填首次日期。
   day_of_week 必须是数字 1-7（周一=1，周日=7），不要写「周一」这种文字。
+  系列课特别规则：原文列出多个具体日期（如「12月12日、12月19日、12月26日
+  分三次授课」），必须把**每一个日期**都填进 dates 数组，date 填第一个。
+  App 会按 dates 精确锁定上课周次，响完即停——绝不能只输出第一条，
+  也不能当成无限循环的每周课。dates 为空才表示不限次数的每周固定课。
 
 字段：
 - title 保留用户原词或活动全称（可含期次、专场），去掉时间地点、emoji 和口号，不加「参加/去/完成」，不翻译。
@@ -164,7 +172,7 @@ class AiService {
 地点和名称；链接、口号、报名步骤不要写进 title，有用的要求放 note。
 
 输出格式（items 按用户提到的顺序排列，几件就几个）：
-{"items":[{"type":"event","title":"...","date":"yyyy-MM-dd","time":"HH:mm","end_time":null,"day_of_week":null,"location":"...","note":null}]}
+{"items":[{"type":"event","title":"...","date":"yyyy-MM-dd","dates":[],"time":"HH:mm","end_time":null,"day_of_week":null,"location":"...","note":null},{"type":"course","title":"...","date":"yyyy-MM-dd","dates":["yyyy-MM-dd","yyyy-MM-dd"],"time":"HH:mm","end_time":"HH:mm","day_of_week":6,"location":"...","note":null}]}
 ''';
 
   /// 课表解析提示词（V3）。三处必须点明，否则真机会解析错：
@@ -404,6 +412,11 @@ class AiService {
       type: type,
       title: title,
       date: json['date'] as String?,
+      dates: (json['dates'] as List?)
+              ?.map((d) => d.toString())
+              .where((d) => RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(d))
+              .toList() ??
+          const [],
       time: json['time'] as String?,
       endTime: json['end_time'] as String?,
       dayOfWeek: parseDayOfWeek(json['day_of_week']),
