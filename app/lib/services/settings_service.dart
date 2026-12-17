@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/period_table.dart';
 import '../models/semester_plan.dart';
+import '../models/wallpaper_group.dart';
 
 /// AI 供应商配置 + 学期方案：只存本地，不进业务表、不进默认备份。
 class SettingsService {
@@ -34,6 +35,8 @@ class SettingsService {
   static const String keyPeriodTable = 'period_table';
   static const String keyNotifySound = 'notify_sound';
   static const String keyAppearanceTheme = 'appearance_theme';
+  static const String keyWallpaperGroups = 'wallpaper_groups';
+  static const String keyWallpaperActiveId = 'wallpaper_active_id';
 
   static const String defaultBaseUrl = 'https://api.deepseek.com';
 
@@ -140,6 +143,66 @@ class SettingsService {
       return;
     }
     await _prefs.setString(keyAppearanceTheme, value);
+  }
+
+  /// 自定义壁纸组。存坏了按空处理；透明度越界在 fromMap 里收敛。
+  List<WallpaperGroup> get wallpaperGroups {
+    final raw = _prefs?.getString(keyWallpaperGroups) ??
+        _memory[keyWallpaperGroups];
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((item) =>
+              WallpaperGroup.fromMap(item.cast<String, dynamic>()))
+          .whereType<WallpaperGroup>()
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveWallpaperGroups(List<WallpaperGroup> groups) async {
+    final raw = jsonEncode(groups.map((g) => g.toMap()).toList());
+    if (_prefs == null) {
+      _memory[keyWallpaperGroups] = raw;
+      return;
+    }
+    await _prefs.setString(keyWallpaperGroups, raw);
+  }
+
+  /// 当前选中的壁纸组 id。null = 无壁纸。
+  /// 指向已删除的组时按无壁纸处理（调用方 saveWallpaperGroups 时会清理）。
+  String? get activeWallpaperId =>
+      _prefs?.getString(keyWallpaperActiveId) ??
+      _memory[keyWallpaperActiveId];
+
+  Future<void> saveActiveWallpaperId(String? id) async {
+    if (_prefs == null) {
+      if (id == null) {
+        _memory.remove(keyWallpaperActiveId);
+      } else {
+        _memory[keyWallpaperActiveId] = id;
+      }
+      return;
+    }
+    if (id == null) {
+      await _prefs.remove(keyWallpaperActiveId);
+    } else {
+      await _prefs.setString(keyWallpaperActiveId, id);
+    }
+  }
+
+  /// 当前选中的壁纸组对象；没选或 id 失效返回 null。
+  WallpaperGroup? get activeWallpaper {
+    final id = activeWallpaperId;
+    if (id == null) return null;
+    for (final group in wallpaperGroups) {
+      if (group.id == id) return group;
+    }
+    return null;
   }
 
   /// 学期方案列表。存坏了按空处理，不让一条脏数据把录入页拖垮。

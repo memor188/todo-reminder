@@ -11,6 +11,7 @@ import '../services/db_service.dart';
 import '../services/notification_service.dart';
 import '../services/settings_service.dart';
 import 'ai_chat_screen.dart';
+import 'appearance_screen.dart';
 import 'period_table_screen.dart';
 import 'semester_plans_screen.dart';
 import 'timetable_import_screen.dart';
@@ -23,6 +24,7 @@ class SettingsScreen extends StatefulWidget {
     required this.notifications,
     this.onDataChanged,
     this.onThemeChanged,
+    this.onWallpaperChanged,
   });
 
   final SettingsService settings;
@@ -30,8 +32,11 @@ class SettingsScreen extends StatefulWidget {
   final NotificationService notifications;
   final VoidCallback? onDataChanged;
 
-  /// 外观配色切换后回调，让 App 重建 ThemeData（阶段 C 临时开关用）。
+  /// 配色切换后回调，让 App 重建 ThemeData。
   final ValueChanged<bool>? onThemeChanged;
+
+  /// 壁纸选择变化后回调，让日程页重建底层图片层。
+  final VoidCallback? onWallpaperChanged;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -43,7 +48,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _model = TextEditingController();
   bool _includeConfig = false;
   bool _notifySound = false;
-  bool _darkTheme = false;
   bool _loading = true;
 
   /// API key 是密码框（obscureText），不少 Android 输入法在密码框下长按不弹
@@ -81,7 +85,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _apiKey.text = settings.apiKey;
     _model.text = settings.model;
     _notifySound = settings.notifySoundEnabled;
-    _darkTheme = settings.isDarkTheme;
     if (!mounted) return;
     setState(() => _loading = false);
   }
@@ -97,14 +100,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _notifySound = value);
     widget.onDataChanged?.call();
     _toast(value ? '到点会响铃 + 震动' : '到点只震动，不出声');
-  }
-
-  /// 夜间模式临时开关（阶段 C 验证用，阶段 D 会迁到外观页）。
-  Future<void> _toggleTheme(bool value) async {
-    await widget.settings.saveDarkTheme(value);
-    if (!mounted) return;
-    setState(() => _darkTheme = value);
-    widget.onThemeChanged?.call(value);
   }
 
   void _toast(String message) {
@@ -129,6 +124,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => SemesterPlansScreen(settings: widget.settings),
+      ),
+    );
+  }
+
+  void _openAppearance() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => AppearanceScreen(
+          settings: widget.settings,
+          onThemeChanged: widget.onThemeChanged,
+          onWallpaperChanged: widget.onWallpaperChanged,
+        ),
       ),
     );
   }
@@ -403,13 +410,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
         const Divider(height: 32),
-        SwitchListTile(
-          key: const Key('settings_dark_theme'),
-          value: _darkTheme,
-          onChanged: _toggleTheme,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('夜间模式'),
-          subtitle: const Text('深色背景 + 白字，课程块换成深色版'),
+        FilledButton.tonal(
+          key: const Key('settings_appearance'),
+          onPressed: _openAppearance,
+          child: const Text('外观（配色方案 + 日程页壁纸）'),
         ),
       ],
     );

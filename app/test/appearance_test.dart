@@ -10,7 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:todo_app/appearance/app_palette.dart';
 import 'package:todo_app/main.dart';
+import 'package:todo_app/screens/appearance_screen.dart';
 import 'package:todo_app/models/course.dart';
+import 'package:todo_app/models/wallpaper_group.dart';
 import 'package:todo_app/services/db_service.dart';
 import 'package:todo_app/services/notification_service.dart';
 import 'package:todo_app/services/settings_service.dart';
@@ -134,6 +136,128 @@ void main() {
 
       final context = tester.element(find.byType(Navigator).first);
       expect(identical(AppPalette.of(context), AppPalette.light), isTrue);
+    });
+  });
+
+  group('壁纸组模型（阶段 D）', () {
+    test('toMap/fromMap 往返保持全部字段', () {
+      final group = WallpaperGroup(
+        id: 'abc123',
+        name: '流萤',
+        imagePath: '/data/wallpapers/abc123.jpg',
+        opacity: 0.72,
+        kenBurns: true,
+      );
+      final restored = WallpaperGroup.fromMap(group.toMap());
+      expect(restored, isNotNull);
+      expect(restored!.id, 'abc123');
+      expect(restored.name, '流萤');
+      expect(restored.imagePath, '/data/wallpapers/abc123.jpg');
+      expect(restored.opacity, closeTo(0.72, 0.0001));
+      expect(restored.kenBurns, isTrue);
+    });
+
+    test('缺字段/类型错返回 null，透明度越界收敛到范围', () {
+      expect(WallpaperGroup.fromMap({'id': '', 'name': 'x', 'imagePath': 'p'}),
+          isNull);
+      expect(WallpaperGroup.fromMap({'id': 'a', 'name': 'x'}), isNull);
+      expect(
+          WallpaperGroup.fromMap(
+              {'id': 'a', 'name': 'x', 'imagePath': 'p', 'opacity': 'bad'}),
+          isNotNull);
+      final tooTransparent = WallpaperGroup.fromMap({
+        'id': 'a', 'name': 'x', 'imagePath': 'p', 'opacity': 0.1,
+      })!;
+      expect(tooTransparent.opacity, WallpaperGroup.minOpacity);
+      final tooOpaque = WallpaperGroup.fromMap({
+        'id': 'a', 'name': 'x', 'imagePath': 'p', 'opacity': 1.9,
+      })!;
+      expect(tooOpaque.opacity, WallpaperGroup.maxOpacity);
+    });
+
+    test('copyWith 改透明度也收敛，id 不变', () {
+      final g = WallpaperGroup(id: 'id1', name: 'n', imagePath: 'p');
+      final copy = g.copyWith(opacity: 0.01);
+      expect(copy.id, 'id1');
+      expect(copy.opacity, WallpaperGroup.minOpacity);
+    });
+  });
+
+  group('壁纸组配置持久化（阶段 D）', () {
+    test('增删改查；存坏 JSON 回落空；activeId 失效回落 null', () async {
+      final settings = SettingsService.inMemory();
+      expect(settings.wallpaperGroups, isEmpty);
+      expect(settings.activeWallpaper, isNull);
+
+      final a = WallpaperGroup(id: 'a', name: '流萤', imagePath: 'pa');
+      final b = WallpaperGroup(id: 'b', name: '窗外', imagePath: 'pb');
+      await settings.saveWallpaperGroups([a, b]);
+      expect(settings.wallpaperGroups.length, 2);
+      expect(settings.wallpaperGroups.first.name, '流萤');
+
+      await settings.saveActiveWallpaperId('b');
+      expect(settings.activeWallpaper?.id, 'b');
+
+      // 删掉 b 后 activeId 指向不存在的组 → activeWallpaper 回落 null
+      await settings.saveWallpaperGroups([a]);
+      expect(settings.activeWallpaper, isNull);
+
+      await settings.saveActiveWallpaperId(null);
+      expect(settings.activeWallpaperId, isNull);
+    });
+  });
+
+  group('外观页交互（阶段 D）', () {
+    testWidgets('能从设置页进入外观页，切夜间后设置真的写入', (tester) async {
+      final settings = SettingsService.inMemory();
+      await tester.pumpWidget(App(
+        notifications: NotificationService(),
+        permissionGranted: true,
+        db: _FakeDb(),
+        settings: settings,
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('我的'));
+      await tester.pumpAndSettle();
+      // 外观入口在页面底部，先滚到可见
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('settings_appearance')),
+        600,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings_appearance')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('外观'), findsWidgets);
+      expect(find.byKey(const Key('theme_dark')), findsOneWidget);
+      expect(find.byKey(const Key('wallpaper_none')), findsOneWidget);
+
+      // 点夜间选项：设置真的写进去了
+      await tester.tap(find.byKey(const Key('theme_dark')));
+      await tester.pumpAndSettle();
+      expect(settings.isDarkTheme, isTrue);
+    });
+
+    testWidgets('切主题回调真的带上目标值', (tester) async {
+      final settings = SettingsService.inMemory();
+      bool? themeChangedTo;
+      await tester.pumpWidget(MaterialApp(
+        home: AppearanceScreen(
+          settings: settings,
+          onThemeChanged: (dark) => themeChangedTo = dark,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('theme_dark')));
+      await tester.pumpAndSettle();
+      expect(themeChangedTo, isTrue);
+
+      await tester.tap(find.byKey(const Key('theme_light')));
+      await tester.pumpAndSettle();
+      expect(themeChangedTo, isFalse);
     });
   });
 }

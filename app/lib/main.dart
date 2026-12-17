@@ -208,6 +208,9 @@ class _AppState extends State<App> {
                 db: widget.db,
                 notifications: widget.notifications,
                 onThemeChanged: setDarkTheme,
+                onWallpaperChanged: () {
+                  if (mounted) setState(() => _scheduleVersion++);
+                },
                 onDataChanged: () {
                   setState(() => _scheduleVersion++);
                   // 恢复备份 / 导入课表只写库不排闹钟，这里必须整体重排一次，
