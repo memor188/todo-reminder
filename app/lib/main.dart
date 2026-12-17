@@ -14,7 +14,6 @@ import 'services/db_service.dart';
 import 'services/notification_service.dart';
 import 'services/reminder_service.dart';
 import 'services/settings_service.dart';
-import 'theme.dart';
 import 'widgets/disintegrate/index.dart';
 
 Future<void> main() async {
@@ -140,36 +139,52 @@ class _AppState extends State<App> {
     if (mounted) setState(() => _scheduleVersion++);
   }
 
+  /// 当前配色。切换主题时 [setTheme] 会 setState，整棵树重建取新色。
+  AppPalette get _palette =>
+      widget.settings.isDarkTheme ? AppPalette.dark : AppPalette.light;
+
+  /// 外观页切换配色后回调这里，触发 MaterialApp 用新 palette 重建。
+  Future<void> setDarkTheme(bool dark) async {
+    await widget.settings.saveDarkTheme(dark);
+    if (!mounted) return;
+    // 页面 key 带 scheduleVersion，++ 会让日程/课表页整体重建，
+    // 从而用新 palette 重新分配课程色（缓存的 _colors 不会留着浅色版）。
+    setState(() => _scheduleVersion++);
+  }
+
+  ThemeData _buildTheme(AppPalette p) => ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF1976D2),
+          surface: p.background,
+          brightness: identical(p, AppPalette.dark)
+              ? Brightness.dark
+              : Brightness.light,
+        ),
+        scaffoldBackgroundColor: p.background,
+        // 事件/任务卡走主题色，课程卡由 TimelineItem 自己上淡色。
+        // surfaceTint 必须关掉，否则 M3 又叠一层主题紫把背景染灰。
+        cardTheme: CardThemeData(
+          color: p.card,
+          surfaceTintColor: Colors.transparent,
+        ),
+        // 底栏默认走 M3 的 surfaceContainer（偏冷灰蓝），不跟着主题背景走，
+        // 显式改成同色，免得像贴了块不合的色板。
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: p.card,
+          indicatorColor: p.selectedChip.withAlpha(40),
+          surfaceTintColor: Colors.transparent,
+        ),
+        extensions: [p],
+        useMaterial3: true,
+      );
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: _navigatorKey,
       title: '待办',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF1976D2),
-          surface: ivoryBackground,
-        ),
-        scaffoldBackgroundColor: ivoryBackground,
-        // 事件/任务卡走主题色，课程卡由 TimelineItem 自己上淡色。
-        // surfaceTint 必须关掉，否则 M3 又叠一层主题紫把象牙白染灰。
-        cardTheme: const CardThemeData(
-          color: ivoryBackground,
-          surfaceTintColor: Colors.transparent,
-        ),
-        // 底栏默认走 M3 的 surfaceContainer（偏冷灰蓝），不跟着主题背景走，
-        // 在象牙白页面上会像贴了块冷色板，显式改成同色。
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: ivoryBackground,
-          indicatorColor: const Color(0xFFDCE8FA),
-          surfaceTintColor: Colors.transparent,
-        ),
-        // 外观配色（2026-12-17）：挂进 ThemeData.extensions，全树用
-        // AppPalette.of(context) 取色；阶段 B 先挂 light，视觉与改造前一致。
-        extensions: const [AppPalette.light],
-        useMaterial3: true,
-      ),
+      theme: _buildTheme(_palette),
       home: Scaffold(
         body: SafeArea(
           child: IndexedStack(
@@ -192,6 +207,7 @@ class _AppState extends State<App> {
                 settings: widget.settings,
                 db: widget.db,
                 notifications: widget.notifications,
+                onThemeChanged: setDarkTheme,
                 onDataChanged: () {
                   setState(() => _scheduleVersion++);
                   // 恢复备份 / 导入课表只写库不排闹钟，这里必须整体重排一次，

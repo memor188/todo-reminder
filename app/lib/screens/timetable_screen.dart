@@ -151,7 +151,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
     if (!mounted) return;
     setState(() {
       _data = data;
-      _colors = assignCourseColors(data.courses);
+      _colors = assignCourseColors(data.courses, AppPalette.of(context));
       _loading = false;
     });
   }

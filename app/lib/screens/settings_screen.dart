@@ -22,12 +22,16 @@ class SettingsScreen extends StatefulWidget {
     required this.db,
     required this.notifications,
     this.onDataChanged,
+    this.onThemeChanged,
   });
 
   final SettingsService settings;
   final DbService db;
   final NotificationService notifications;
   final VoidCallback? onDataChanged;
+
+  /// 外观配色切换后回调，让 App 重建 ThemeData（阶段 C 临时开关用）。
+  final ValueChanged<bool>? onThemeChanged;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -39,6 +43,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _model = TextEditingController();
   bool _includeConfig = false;
   bool _notifySound = false;
+  bool _darkTheme = false;
   bool _loading = true;
 
   /// API key 是密码框（obscureText），不少 Android 输入法在密码框下长按不弹
@@ -76,6 +81,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _apiKey.text = settings.apiKey;
     _model.text = settings.model;
     _notifySound = settings.notifySoundEnabled;
+    _darkTheme = settings.isDarkTheme;
     if (!mounted) return;
     setState(() => _loading = false);
   }
@@ -91,6 +97,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _notifySound = value);
     widget.onDataChanged?.call();
     _toast(value ? '到点会响铃 + 震动' : '到点只震动，不出声');
+  }
+
+  /// 夜间模式临时开关（阶段 C 验证用，阶段 D 会迁到外观页）。
+  Future<void> _toggleTheme(bool value) async {
+    await widget.settings.saveDarkTheme(value);
+    if (!mounted) return;
+    setState(() => _darkTheme = value);
+    widget.onThemeChanged?.call(value);
   }
 
   void _toast(String message) {
@@ -387,6 +401,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             SizedBox(height: 8),
             Text('国产 ROM 冻结是系统级限制，无法保证所有机型都准时提醒。'),
           ],
+        ),
+        const Divider(height: 32),
+        SwitchListTile(
+          key: const Key('settings_dark_theme'),
+          value: _darkTheme,
+          onChanged: _toggleTheme,
+          contentPadding: EdgeInsets.zero,
+          title: const Text('夜间模式'),
+          subtitle: const Text('深色背景 + 白字，课程块换成深色版'),
         ),
       ],
     );

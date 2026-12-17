@@ -101,7 +101,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (!mounted) return;
     setState(() {
       _data = data;
-      _colors = assignCourseColors(data.courses);
+      _colors = assignCourseColors(data.courses, AppPalette.of(context));
       _now = DateTime.now();
       _loading = false;
     });

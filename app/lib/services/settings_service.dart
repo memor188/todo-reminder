@@ -33,6 +33,7 @@ class SettingsService {
   static const String keySemesterPlans = 'semester_plans';
   static const String keyPeriodTable = 'period_table';
   static const String keyNotifySound = 'notify_sound';
+  static const String keyAppearanceTheme = 'appearance_theme';
 
   static const String defaultBaseUrl = 'https://api.deepseek.com';
 
@@ -122,6 +123,23 @@ class SettingsService {
       return;
     }
     await _prefs.setBool(keyNotifySound, enabled);
+  }
+
+  /// 外观配色：'light'（默认，现状象牙白）或 'dark'（夜间深色）。
+  /// 读不到/存坏了都回落 light，不让一条脏配置让整页变黑看不清。
+  bool get isDarkTheme {
+    final raw =
+        _prefs?.getString(keyAppearanceTheme) ?? _memory[keyAppearanceTheme];
+    return raw == 'dark';
+  }
+
+  Future<void> saveDarkTheme(bool dark) async {
+    final value = dark ? 'dark' : 'light';
+    if (_prefs == null) {
+      _memory[keyAppearanceTheme] = value;
+      return;
+    }
+    await _prefs.setString(keyAppearanceTheme, value);
   }
 
   /// 学期方案列表。存坏了按空处理，不让一条脏数据把录入页拖垮。
