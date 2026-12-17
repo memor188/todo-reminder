@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../appearance/app_palette.dart';
 import '../models/timeline.dart';
 import '../services/db_service.dart';
 import '../services/notification_service.dart';
 import '../services/reminder_service.dart';
-import '../theme.dart';
 import '../widgets/day_timeline_list.dart';
 import '../widgets/timeline_item.dart';
 
@@ -161,7 +161,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   key: const Key('week_pager'),
                   controller: _pageController,
                   itemCount: pageCount,
-                  itemBuilder: (context, index) => _weekPage(index),
+                  itemBuilder: (context, index) =>
+                      _weekPage(index, AppPalette.of(context)),
                 ),
         ),
       ],
@@ -169,7 +170,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   /// 一页 = 一整周（日期格 + 当天日程）。日期格跟着页面一起滑，才对得上。
-  Widget _weekPage(int index) {
+  Widget _weekPage(int index, AppPalette palette) {
     final monday = _mondayOf(index);
     final days = List.generate(7, (i) => monday.add(Duration(days: i)));
     final selected = monday.add(Duration(days: _selected.weekday - 1));
@@ -207,6 +208,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   child: _dayChip(
                     days[i],
                     i,
+                    palette: palette,
                     isSelected: dateKey(days[i]) == dateKey(selected),
                   ),
                 ),
@@ -248,7 +250,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     );
   }
 
-  Widget _dayChip(DateTime day, int index, {required bool isSelected}) {
+  Widget _dayChip(DateTime day, int index,
+      {required AppPalette palette, required bool isSelected}) {
     return GestureDetector(
       key: Key('day_${dateKey(day)}'),
       onTap: () => setState(() {
@@ -260,7 +263,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
         child: Container(
           decoration: BoxDecoration(
-            color: isSelected ? Colors.blue : warmChip,
+            color: isSelected ? palette.selectedChip : palette.chip,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Column(
@@ -269,14 +272,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               Text(
                 '周${'一二三四五六日'[index]}',
                 style: TextStyle(
-                  color: isSelected ? Colors.white : Colors.black54,
+                  color: isSelected ? palette.onSelectedChip : Colors.black54,
                   fontSize: 11,
                 ),
               ),
               Text(
                 '${day.day}',
                 style: TextStyle(
-                  color: isSelected ? Colors.white : Colors.black87,
+                  color: isSelected ? palette.onSelectedChip : Colors.black87,
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                 ),

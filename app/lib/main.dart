@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 
 import 'package:flutter/material.dart';
 
+import 'appearance/app_palette.dart';
 import 'models/timeline.dart';
 import 'screens/ai_chat_screen.dart';
 import 'screens/manual_input_screen.dart';
@@ -164,6 +165,9 @@ class _AppState extends State<App> {
           indicatorColor: const Color(0xFFDCE8FA),
           surfaceTintColor: Colors.transparent,
         ),
+        // 外观配色（2026-12-17）：挂进 ThemeData.extensions，全树用
+        // AppPalette.of(context) 取色；阶段 B 先挂 light，视觉与改造前一致。
+        extensions: const [AppPalette.light],
         useMaterial3: true,
       ),
       home: Scaffold(

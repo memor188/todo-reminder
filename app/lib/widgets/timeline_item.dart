@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../appearance/app_palette.dart';
 import '../models/course.dart';
 import '../models/timeline.dart';
-import '../theme.dart';
 import 'disintegrate/index.dart';
 
 Color colorFromHex(String? hex) {
@@ -32,38 +32,35 @@ String displayLocation(String? raw) {
 
 /// 优先级配色。普通不配色（不显示标记，避免满屏花花绿绿），
 /// 重要用橙、紧急用红——红橙在这一屏里没有别的含义，不会和课程色撞。
-Color priorityColor(int priority) => switch (priority) {
-  priorityUrgent => const Color(0xFFD32F2F),
-  priorityImportant => const Color(0xFFEF6C00),
-  _ => const Color(0xFF757575),
-};
+///
+/// 可选 [palette] 让夜间风格取深色版；不传走 light，值与改造前完全一致，
+/// 旧测试直接调 `priorityColor(n)` 无需改动。
+Color priorityColor(int priority, [AppPalette palette = AppPalette.light]) =>
+    switch (priority) {
+      priorityUrgent => palette.urgent,
+      priorityImportant => palette.important,
+      _ => palette.normalTag,
+    };
 
 /// 课表块底色（2026-11-22 按用户给的参考图定）：都是低饱和马卡龙色，
 /// 深色小字压在上面才读得清；七门课同屏也不会看成一团。
 ///
 /// 备选色 10 个而不是刚够用的 7 个：真课表一学期十几门课，色少了必然撞色，
 /// 相邻两天两门课同色会让人以为是一门课。
-const List<Color> coursePalette = [
-  Color(0xFFF8A5B8), // 粉
-  Color(0xFF8CBBF0), // 蓝
-  Color(0xFF7FD0BE), // 青
-  Color(0xFFB6A4E8), // 紫
-  Color(0xFFF7A876), // 橙
-  Color(0xFF9BD49B), // 绿
-  Color(0xFFF0C96B), // 黄
-  Color(0xFF86CFE0), // 湖蓝
-  Color(0xFFEFA3C8), // 玫红
-  Color(0xFFA9B4EE), // 靛
-];
+/// 现状 10 色课程板。保留这个顶层常量给旧测试和旧调用用；
+/// 真正取色走 [AppPalette.coursePalette]，夜间是深色版。
+const List<Color> coursePalette = lightCoursePalette;
 
 /// 课程取色：用户/导入设过色就用它，否则按课名算一个稳定颜色。
 ///
 /// 用自己写的哈希而不是 `String.hashCode`：后者在同一进程内稳定，
 /// 但不同 Dart 版本/不同运行之间不保证一致，会让同一门课换次启动就变色。
-Color courseColorFor(TimelineEntry entry) {
+Color courseColorFor(TimelineEntry entry,
+    [AppPalette palette = AppPalette.light]) {
   final hex = entry.colorHex;
   if (hex != null && hex.isNotEmpty) return colorFromHex(hex);
-  return coursePalette[_stableHash(entry.title) % coursePalette.length];
+  final colors = palette.coursePalette;
+  return colors[_stableHash(entry.title) % colors.length];
 }
 
 int _stableHash(String value) {
@@ -80,14 +77,20 @@ int _stableHash(String value) {
 /// 而撞色的两门课如果恰好挨着，会让人以为是同一门课。统一分配能保证
 /// 「这一屏能看到的课」两两不同色（课数超过调色板才会重复）。
 /// 用户手动指定过 `color` 的课不参与分配，也不会被别的课抢走。
-Map<String, Color> assignCourseColors(Iterable<Course> courses) {
+Map<String, Color> assignCourseColors(Iterable<Course> courses,
+    [AppPalette palette = AppPalette.light]) {
   final result = <String, Color>{};
   final taken = <Color>{};
   final pending = <Course>[];
+  final colors = palette.coursePalette;
+
+  // 夜间风格忽略用户/导入指定的 colorHex——浅色指定色在深底上白字读不清，
+  // 全部走深色色板统一分配（用户 2026-12-17 拍板）。基础风格保持原行为。
+  final ignoreSpecified = identical(palette, AppPalette.dark);
 
   for (final course in courses) {
     if (result.containsKey(course.title)) continue;
-    final hex = course.color;
+    final hex = ignoreSpecified ? null : course.color;
     if (hex != null && hex.isNotEmpty) {
       final color = colorFromHex(hex);
       result[course.title] = color;
@@ -98,9 +101,9 @@ Map<String, Color> assignCourseColors(Iterable<Course> courses) {
   }
 
   for (final course in pending) {
-    var index = _stableHash(course.title) % coursePalette.length;
-    for (var step = 0; step < coursePalette.length; step++) {
-      final candidate = coursePalette[(index + step) % coursePalette.length];
+    var index = _stableHash(course.title) % colors.length;
+    for (var step = 0; step < colors.length; step++) {
+      final candidate = colors[(index + step) % colors.length];
       if (!taken.contains(candidate)) {
         taken.add(candidate);
         result[course.title] = candidate;
@@ -109,7 +112,7 @@ Map<String, Color> assignCourseColors(Iterable<Course> courses) {
     }
     result.putIfAbsent(
       course.title,
-      () => coursePalette[index], // 色用光了，允许重复
+      () => colors[index], // 色用光了，允许重复
     );
   }
   return result;
@@ -162,9 +165,11 @@ class TimelineItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     // 以前这里是 colorFromHex(entry.colorHex)，没设色的课一律回落到默认蓝，
     // 于是日程页满屏一样的蓝条、跟课表的花色对不上。
-    final color = courseColors?[entry.title] ?? courseColorFor(entry);
+    final color =
+        courseColors?[entry.title] ?? courseColorFor(entry, palette);
     final isCourse = entry.type == EntryType.course;
     final isOverdue = state == EntryState.overdue;
     final isDone = state == EntryState.done;
@@ -175,11 +180,13 @@ class TimelineItem extends StatelessWidget {
     // 三种灰要能分开：过期是「欠着」，完成是「了了」，语义不同。
     final Color barColor;
     if (isDone) {
-      barColor = const Color(0xFFBDBDBD);
+      barColor = palette.doneBar;
     } else if (isOverdue) {
-      barColor = const Color(0xFFE57373);
+      barColor = palette.overdueBar;
     } else {
-      barColor = entry.isImportant ? priorityColor(entry.priority) : color;
+      barColor = entry.isImportant
+          ? priorityColor(entry.priority, palette)
+          : color;
     }
 
     final card = Card(
@@ -193,7 +200,7 @@ class TimelineItem extends StatelessWidget {
       color: dimmed
           ? null
           : (isCourse
-                ? Color.alphaBlend(color.withAlpha(46), ivoryBackground)
+                ? Color.alphaBlend(color.withAlpha(46), palette.courseCardBlend)
                 : null),
       // Material 3 的 Card 会再叠一层 surfaceTint（主题紫），这里关掉。
       surfaceTintColor: Colors.transparent,
@@ -217,14 +224,14 @@ class TimelineItem extends StatelessWidget {
                       ? Icons.check_circle
                       : Icons.radio_button_unchecked,
                 ),
-                color: isDone ? const Color(0xFF9E9E9E) : Colors.grey.shade700,
+                color: isDone ? palette.doneTitle : palette.iconInk,
                 onPressed: () => onToggleTask?.call(entry),
               ),
         title: Text(
           entry.title,
           style: TextStyle(
             decoration: isDone ? TextDecoration.lineThrough : null,
-            color: dimmed ? const Color(0xFF9E9E9E) : null,
+            color: dimmed ? palette.doneTitle : null,
           ),
         ),
         subtitle: Text(
@@ -232,7 +239,7 @@ class TimelineItem extends StatelessWidget {
             entry.timeLabel,
             if (location.isNotEmpty) location,
           ].join('  ·  '),
-          style: TextStyle(color: dimmed ? const Color(0xFFBDBDBD) : null),
+          style: TextStyle(color: dimmed ? palette.doneSubtitle : null),
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
@@ -253,7 +260,7 @@ class TimelineItem extends StatelessWidget {
                           }),
               style: TextStyle(
                 fontSize: 12,
-                color: dimmed ? const Color(0xFFBDBDBD) : Colors.grey.shade600,
+                color: dimmed ? palette.doneSubtitle : palette.metaInk,
               ),
             ),
           ],
@@ -317,7 +324,7 @@ class _PriorityTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = priorityColor(priority);
+    final color = priorityColor(priority, AppPalette.of(context));
     return Container(
       key: Key('priority_tag_${priorityLabel(priority)}'),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

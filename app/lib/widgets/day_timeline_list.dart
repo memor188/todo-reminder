@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../appearance/app_palette.dart';
 import '../models/timeline.dart';
 import 'timeline_item.dart';
 
@@ -492,6 +493,7 @@ class _DayTimelineListState extends State<DayTimelineList>
   }
 
   Widget _header(String section, String label, int count) {
+    final palette = AppPalette.of(context);
     return Padding(
       key: Key('section_$section'),
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
@@ -502,14 +504,14 @@ class _DayTimelineListState extends State<DayTimelineList>
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Colors.grey.shade600,
+              color: palette.sectionInk,
             ),
           ),
           const SizedBox(width: 6),
           Text('$count',
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
+              style: TextStyle(fontSize: 11, color: palette.sectionCount)),
           const SizedBox(width: 8),
-          Expanded(child: Divider(color: Colors.grey.shade300, height: 1)),
+          Expanded(child: Divider(color: palette.sectionDivider, height: 1)),
         ],
       ),
     );

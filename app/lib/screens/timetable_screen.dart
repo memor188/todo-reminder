@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../appearance/app_palette.dart';
 import '../models/period_table.dart';
 import '../models/timeline.dart';
 import '../services/db_service.dart';
 import '../services/settings_service.dart';
-import '../theme.dart';
 import '../widgets/timeline_item.dart';
 
 /// 课表周网格（2026-11-22 按用户给的参考图重做）。
@@ -83,9 +83,6 @@ class _TimetableScreenState extends State<TimetableScreen> {
   /// 更多课，所以从路径 A 的 0.9375 恢复到 1.25，并把省下的空间用于留白、
   /// 字号层级和色块边界。整天网格 783dp → 1044dp。
   static const double pxPerMinute = 1.25;
-
-  /// 当前时间线的颜色。和「今天」日期胶囊同色，一眼能看出是同一套标记。
-  static const Color nowLineColor = Color(0xFF1976D2);
 
   /// 以「本周」为原点的虚拟页码。左右各 260 周（约 5 年），够翻了。
   static const int originPage = 260;
@@ -185,6 +182,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return _loading
         ? const Center(child: CircularProgressIndicator())
         : Stack(
@@ -195,7 +193,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
                 controller: _pageController,
                 itemCount: pageCount,
                 onPageChanged: (index) => setState(() => _page = index),
-                itemBuilder: (context, index) => _weekPage(_mondayOf(index)),
+                itemBuilder: (context, index) =>
+                    _weekPage(_mondayOf(index), palette),
               ),
               if (_page != originPage)
                 Positioned(
@@ -217,7 +216,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
   /// 顶部原来那行「11月16日 - 11月22日」+ 左右箭头已经删掉（2026-11-22 用户
   /// 要求）：表头本来就把每一天的日期写出来了，再写一遍纯属重复；翻周改由
   /// 左右滑动负责，翻到别的周时右边会飘出「回到本周」。
-  Widget _weekPage(DateTime monday) {
+  Widget _weekPage(DateTime monday, AppPalette palette) {
     final days = List.generate(7, (i) => monday.add(Duration(days: i)));
     final now = _now;
     // 只有「本周」且现在落在作息表范围内才画时间线
@@ -228,11 +227,13 @@ class _TimetableScreenState extends State<TimetableScreen> {
       children: [
         Row(
           children: [
-            SizedBox(width: gutterWidth, child: _gutterHeader(monday)),
+            SizedBox(
+                width: gutterWidth, child: _gutterHeader(monday, palette)),
             for (final day in days)
               Expanded(
                 child: _dayHeader(
                   day,
+                  palette: palette,
                   isToday:
                       day.year == now.year &&
                       day.month == now.month &&
@@ -249,13 +250,14 @@ class _TimetableScreenState extends State<TimetableScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _timeGutter(nowLineTop: lineTop),
+                  _timeGutter(nowLineTop: lineTop, palette: palette),
                   for (var i = 0; i < days.length; i++)
                     Expanded(
                       child: LayoutBuilder(
                         builder: (context, constraints) => _dayColumn(
                           days[i],
                           constraints.maxWidth,
+                          palette: palette,
                           isToday:
                               days[i].year == now.year &&
                               days[i].month == now.month &&
@@ -276,7 +278,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
   /// 左上角：刻度切换按钮 + 月份。
   ///
   /// 按钮上直接写当前模式，点一下切到另一种——比图标更好认，不用猜。
-  Widget _gutterHeader(DateTime monday) {
+  Widget _gutterHeader(DateTime monday, AppPalette palette) {
     // 整个左上角（按钮 + 月份）都是热区：小胶囊只有十几 dp，真机手指点不准。
     // 46dp 宽 × 整行高的区域随便点，都能切换。
     return GestureDetector(
@@ -292,22 +294,22 @@ class _TimetableScreenState extends State<TimetableScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               decoration: BoxDecoration(
-                color: warmChip,
+                color: palette.chip,
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
                 _showClockTicks ? '时' : '节',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
-                  color: warmInkSoft,
+                  color: palette.inkSoft,
                 ),
               ),
             ),
             const SizedBox(height: 2),
             Text(
               '${monday.month}月',
-              style: const TextStyle(fontSize: 9, color: warmInkFaint),
+              style: TextStyle(fontSize: 9, color: palette.inkFaint),
             ),
           ],
         ),
@@ -316,19 +318,20 @@ class _TimetableScreenState extends State<TimetableScreen> {
   }
 
   /// 星期 + 日期。今天用主题蓝胶囊压住日期，和其他天区分开。
-  Widget _dayHeader(DateTime day, {required bool isToday}) {
+  Widget _dayHeader(DateTime day,
+      {required AppPalette palette, required bool isToday}) {
     return Column(
       children: [
         Text(
           '一二三四五六日'[day.weekday - 1],
-          style: const TextStyle(fontSize: 11, color: warmInkSoft),
+          style: TextStyle(fontSize: 11, color: palette.inkSoft),
         ),
         const SizedBox(height: 4),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
           decoration: isToday
               ? BoxDecoration(
-                  color: nowLineColor,
+                  color: palette.nowLine,
                   borderRadius: BorderRadius.circular(12),
                 )
               : null,
@@ -337,7 +340,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: isToday ? Colors.white : warmInk,
+              color: isToday ? palette.onOverlay : palette.ink,
             ),
           ),
         ),
@@ -350,7 +353,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
   /// 节次 + 起止时刻（1 / 08:00 / 08:45）。2026-11-23 用户最终定的方案：
   /// 两种都留着，一键切换，不再二选一。
   /// 当前时间在右边缘用一个小圆点标出，和今天那一列的横线首尾呼应。
-  Widget _timeGutter({double? nowLineTop}) {
+  Widget _timeGutter({double? nowLineTop, required AppPalette palette}) {
     return SizedBox(
       width: gutterWidth,
       height: _totalHeight,
@@ -363,8 +366,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
               child: Container(
                 width: 6,
                 height: 6,
-                decoration: const BoxDecoration(
-                  color: nowLineColor,
+                decoration: BoxDecoration(
+                  color: palette.nowLine,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -379,10 +382,10 @@ class _TimetableScreenState extends State<TimetableScreen> {
                 child: Text(
                   timeGutterLabel(minutes),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
-                    color: warmInkSoft,
+                    color: palette.inkSoft,
                   ),
                 ),
               )
@@ -398,26 +401,26 @@ class _TimetableScreenState extends State<TimetableScreen> {
                   children: [
                     Text(
                       slot.label,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: warmInk,
+                        color: palette.ink,
                       ),
                     ),
                     Text(
                       slot.start,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 9,
                         height: 1.2,
-                        color: warmInkFaint,
+                        color: palette.inkFaint,
                       ),
                     ),
                     Text(
                       slot.end,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 9,
                         height: 1.2,
-                        color: warmInkFaint,
+                        color: palette.inkFaint,
                       ),
                     ),
                   ],
@@ -431,17 +434,18 @@ class _TimetableScreenState extends State<TimetableScreen> {
   Widget _dayColumn(
     DateTime day,
     double width, {
+    required AppPalette palette,
     required bool isToday,
     double? nowLineTop,
   }) {
     final slots = layoutDay(_entriesFor(day));
-    // 横线是背景，不应该和课程块抢注意力。跟着象牙白背景一起调暖。
-    const line = warmDivider;
+    // 横线是背景，不应该和课程块抢注意力。跟着背景一起调暖。
+    final line = palette.divider;
     return Container(
       width: width,
       height: _totalHeight,
       decoration: BoxDecoration(
-        color: isToday ? const Color(0xFF2A6FD6).withAlpha(8) : null,
+        color: isToday ? palette.todayHighlight : null,
         // 2026-11-23：列间竖线去掉，只留横线（下面的每节起点线）。
       ),
       child: Stack(
@@ -452,28 +456,26 @@ class _TimetableScreenState extends State<TimetableScreen> {
               top: (parseHm(slot.start) - _gridStart) * pxPerMinute,
               left: 0,
               right: 0,
-              child: const SizedBox(height: 0.5, child: ColoredBox(color: line)),
+              child: SizedBox(height: 0.5, child: ColoredBox(color: line)),
             ),
-          for (final slot in slots) _block(slot, width),
+          for (final slot in slots) _block(slot, width, palette),
           // 当前时间线压在课程块之上，否则会被块盖住看不见
           if (nowLineTop != null)
             Positioned(
               top: nowLineTop,
               left: 0,
               right: 0,
-              child: Container(height: 1.2, color: nowLineColor),
+              child: Container(height: 1.2, color: palette.nowLine),
             ),
         ],
       ),
     );
   }
 
-  Widget _block(GridSlot slot, double columnWidth) {
+  Widget _block(GridSlot slot, double columnWidth, AppPalette palette) {
     final entry = slot.entry;
     final isGhost = !entry.isThisWeek;
-    final base =
-        _colors[entry.title] ??
-        courseColorFor(entry);
+    final base = _colors[entry.title] ?? courseColorFor(entry, palette);
     final start = slot.startMinutes.clamp(_gridStart, _gridEnd);
     final end = slot.endMinutes.clamp(_gridStart, _gridEnd);
     final top = (start - _gridStart) * pxPerMinute;
@@ -489,15 +491,15 @@ class _TimetableScreenState extends State<TimetableScreen> {
     // 让它读起来是「这节课不在本周」而不是「这门课颜色很浅」。
     final Color fill = switch (entry.type) {
       EntryType.course => isGhost
-          ? Color.alphaBlend(base.withAlpha(30), warmChip)
-          : Color.alphaBlend(base.withAlpha(178), ivoryBackground),
+          ? Color.alphaBlend(base.withAlpha(30), palette.courseChipBlend)
+          : Color.alphaBlend(base.withAlpha(178), palette.courseCardBlend),
       EntryType.event => base.withAlpha(150),
-      EntryType.task => ivoryBackground,
+      EntryType.task => palette.card,
     };
     final Color textColor = switch (entry.type) {
-      EntryType.course => isGhost ? warmInkFaint : warmInk,
-      EntryType.event => Colors.white,
-      EntryType.task => warmInk,
+      EntryType.course => isGhost ? palette.inkFaint : palette.courseInk,
+      EntryType.event => palette.onOverlay,
+      EntryType.task => palette.ink,
     };
 
     // 这两条阈值是**绝对 dp**，不会跟着 pxPerMinute 自动缩放。
@@ -565,10 +567,11 @@ class _TimetableScreenState extends State<TimetableScreen> {
           decoration: BoxDecoration(
             color: fill,
             border: entry.type == EntryType.task
-                ? Border.all(color: const Color(0xFFD6CCBC))
+                ? Border.all(color: palette.todayBorder)
                 : (isGhost
                     ? Border.all(
-                        color: Color.alphaBlend(base.withAlpha(70), warmChip),
+                        color: Color.alphaBlend(
+                            base.withAlpha(70), palette.courseChipBlend),
                         width: 0.8,
                       )
                     : null),
@@ -615,8 +618,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
                         fontSize: locFont,
                         height: 1.2,
                         color: entry.type == EntryType.event
-                            ? Colors.white70
-                            : (isGhost ? warmInkFaint : warmInkSoft),
+                            ? palette.onOverlaySoft
+                            : (isGhost ? palette.inkFaint : palette.inkSoft),
                       ),
                     ),
                   ),
@@ -631,7 +634,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
                     ),
                     decoration: BoxDecoration(
                       // 用不透明色：半透明小-chip 压在灰块上会被阴影/底色透脏
-                      color: ivoryBackground,
+                      color: palette.card,
                       borderRadius: BorderRadius.circular(3),
                     ),
                     child: Text(
@@ -640,7 +643,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
                       style: TextStyle(
                         fontSize: tagFont,
                         height: 1.1, // 和上面 tagHeight 的估算保持一致
-                        color: warmInkFaint,
+                        color: palette.inkFaint,
                       ),
                     ),
                   ),
@@ -665,24 +668,26 @@ class _BackToThisWeekButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return GestureDetector(
       key: const Key('tt_back_to_this_week'),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
         decoration: BoxDecoration(
-          color: const Color(0xFF3A3F45).withAlpha(225),
+          color: palette.overlayDim,
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(8),
             bottomLeft: Radius.circular(8),
           ),
         ),
-        child: const SizedBox(
+        child: SizedBox(
           width: 14,
           child: Text(
             '回到本周',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 10, height: 1.25, color: Colors.white),
+            style: TextStyle(
+                fontSize: 10, height: 1.25, color: palette.onOverlay),
           ),
         ),
       ),
