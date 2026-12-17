@@ -5,6 +5,8 @@
 // - dark/light 课程板同下标对应，切主题后同一门课还认得出
 // - 夜间忽略用户指定的浅色 colorHex
 // - 设置持久化：存 dark 再读还是 dark
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -380,6 +382,101 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: build(true)));
       await tester.pump();
       expect(notified, isTrue);
+    });
+  });
+
+  group('Ken Burns 动效（阶段 F）', () {
+    // 用仓库里真实存在的 png：WallpaperLayer 会先 existsSync 才认这张壁纸。
+    final imagePath = File(
+      'android/app/src/main/res/mipmap-hdpi/ic_launcher.png',
+    ).absolute.path;
+
+    Future<SettingsService> settingsWith({required bool kenBurns}) async {
+      final settings = SettingsService.inMemory();
+      await settings.saveWallpaperGroups([
+        WallpaperGroup(
+          id: 'g',
+          name: '流萤',
+          imagePath: imagePath,
+          opacity: 0.8,
+          kenBurns: kenBurns,
+        ),
+      ]);
+      await settings.saveActiveWallpaperId('g');
+      return settings;
+    }
+
+    Widget wrap({
+      required SettingsService settings,
+      required bool isSchedulePage,
+    }) => MaterialApp(
+      home: WallpaperLayer(
+        settings: settings,
+        isSchedulePage: isSchedulePage,
+        child: const SizedBox.expand(),
+      ),
+    );
+
+    double readScale(WidgetTester tester) => tester
+        .widget<Transform>(
+          find.descendant(
+            of: find.byKey(const Key('wallpaper_ken_burns')),
+            matching: find.byType(Transform),
+          ),
+        )
+        .transform
+        .getMaxScaleOnAxis();
+
+    testWidgets('kenBurns=false 时不创建动画', (tester) async {
+      final settings = await settingsWith(kenBurns: false);
+      await tester.pumpWidget(wrap(settings: settings, isSchedulePage: true));
+      await tester.pump();
+      expect(find.byKey(const Key('wallpaper_ken_burns')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('kenBurns=true 时照片 20 秒缓慢放大，幅度不超 1.08', (tester) async {
+      final settings = await settingsWith(kenBurns: true);
+      await tester.pumpWidget(wrap(settings: settings, isSchedulePage: true));
+      await tester.pump();
+      expect(find.byKey(const Key('wallpaper_ken_burns')), findsOneWidget);
+
+      final s0 = readScale(tester);
+      await tester.pump(const Duration(seconds: 5));
+      final s1 = readScale(tester);
+      await tester.pump(const Duration(seconds: 5));
+      final s2 = readScale(tester);
+
+      expect(s0, closeTo(1.0, 0.001));
+      expect(s1, greaterThan(s0));
+      expect(s2, greaterThan(s1));
+      expect(s2, lessThanOrEqualTo(1.0801));
+    });
+
+    testWidgets('切到非日程页动画停止，回来从停住的值续播', (tester) async {
+      final settings = await settingsWith(kenBurns: true);
+      await tester.pumpWidget(wrap(settings: settings, isSchedulePage: true));
+      await tester.pump(const Duration(seconds: 5));
+      final before = readScale(tester);
+
+      await tester.pumpWidget(wrap(settings: settings, isSchedulePage: false));
+      await tester.pump(const Duration(seconds: 10));
+      expect(find.byKey(const Key('wallpaper_ken_burns')), findsNothing);
+
+      await tester.pumpWidget(wrap(settings: settings, isSchedulePage: true));
+      await tester.pump();
+      final resumed = readScale(tester);
+      expect(resumed, closeTo(before, 0.001));
+    });
+
+    testWidgets('卸载壁纸层后不残留动画', (tester) async {
+      final settings = await settingsWith(kenBurns: true);
+      await tester.pumpWidget(wrap(settings: settings, isSchedulePage: true));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('wallpaper_ken_burns')), findsNothing);
     });
   });
 }
