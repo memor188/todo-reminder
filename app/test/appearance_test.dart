@@ -12,11 +12,13 @@ import 'package:todo_app/appearance/app_palette.dart';
 import 'package:todo_app/main.dart';
 import 'package:todo_app/screens/appearance_screen.dart';
 import 'package:todo_app/models/course.dart';
+import 'package:todo_app/models/timeline.dart';
 import 'package:todo_app/models/wallpaper_group.dart';
 import 'package:todo_app/services/db_service.dart';
 import 'package:todo_app/services/notification_service.dart';
 import 'package:todo_app/services/settings_service.dart';
 import 'package:todo_app/widgets/timeline_item.dart';
+import 'package:todo_app/widgets/wallpaper_layer.dart';
 
 /// 外观测试用不着真实数据库，给个空数据替身，避免 App 启动时 queryAll
 /// 打到未初始化的 sqflite。
@@ -45,42 +47,55 @@ void main() {
 
   group('夜间色板（阶段 C）', () {
     test('dark 与 light 课程板长度相同、逐下标一一对应', () {
-      expect(AppPalette.dark.coursePalette.length,
-          AppPalette.light.coursePalette.length);
+      expect(
+        AppPalette.dark.coursePalette.length,
+        AppPalette.light.coursePalette.length,
+      );
       expect(AppPalette.dark.coursePalette.length, 10);
       // 深色板不能和浅色板相同（否则夜间等于没换）
-      expect(AppPalette.dark.coursePalette,
-          isNot(equals(AppPalette.light.coursePalette)));
+      expect(
+        AppPalette.dark.coursePalette,
+        isNot(equals(AppPalette.light.coursePalette)),
+      );
       // 每个深色块都明显比对应浅色块暗（保证白字可读）
       for (var i = 0; i < 10; i++) {
         final light = AppPalette.light.coursePalette[i];
         final dark = AppPalette.dark.coursePalette[i];
-        expect(light.computeLuminance() > dark.computeLuminance(), isTrue,
-            reason: '第 $i 个深色课程块不够暗，白字会读不清');
+        expect(
+          light.computeLuminance() > dark.computeLuminance(),
+          isTrue,
+          reason: '第 $i 个深色课程块不够暗，白字会读不清',
+        );
       }
     });
 
     test('夜间背景/card/ink 都比 light 暗或亮到能区分', () {
-      expect(AppPalette.dark.background.computeLuminance() <
-          AppPalette.light.background.computeLuminance(), isTrue);
-      expect(AppPalette.dark.ink.computeLuminance() >
-          AppPalette.dark.background.computeLuminance(), isTrue);
+      expect(
+        AppPalette.dark.background.computeLuminance() <
+            AppPalette.light.background.computeLuminance(),
+        isTrue,
+      );
+      expect(
+        AppPalette.dark.ink.computeLuminance() >
+            AppPalette.dark.background.computeLuminance(),
+        isTrue,
+      );
       // 卡片和背景要有明度差，否则「卡片黑 vs 背景黑」分不开
       expect(AppPalette.dark.card, isNot(AppPalette.dark.background));
     });
 
     test('夜间忽略用户指定的浅色 colorHex，走深色板', () {
       Course course(String title, {String? color}) => Course(
-            title: title,
-            dayOfWeek: 1,
-            startTime: '08:00',
-            endTime: '09:40',
-            location: 'E302',
-            weeks: '1-18',
-            color: color,
-            semesterStart: '2026-09-07',
-            semesterEnd: '2027-01-17',
-          );
+        title: title,
+        dayOfWeek: 1,
+        startTime: '08:00',
+        endTime: '09:40',
+        location: 'E302',
+        weeks: '1-18',
+        color: color,
+        semesterStart: '2026-09-07',
+        semesterEnd: '2027-01-17',
+      );
       const specified = 'FFF8A5B8'; // 浅粉，夜间必须被忽略
       final courses = [course('高数', color: specified), course('线代')];
 
@@ -107,31 +122,37 @@ void main() {
   });
 
   group('切主题真的换色（widget 级）', () {
-    testWidgets('打开夜间开关后，MaterialApp 挂的是 dark palette',
-        (tester) async {
+    testWidgets('打开夜间开关后，MaterialApp 挂的是 dark palette', (tester) async {
       final settings = SettingsService.inMemory();
       await settings.saveDarkTheme(true);
-      await tester.pumpWidget(App(
-        notifications: NotificationService(),
-        permissionGranted: true,
-        db: _FakeDb(),
-        settings: settings,
-      ));
+      await tester.pumpWidget(
+        App(
+          notifications: NotificationService(),
+          permissionGranted: true,
+          db: _FakeDb(),
+          settings: settings,
+        ),
+      );
       await tester.pumpAndSettle();
 
       final context = tester.element(find.byType(Navigator).first);
       final palette = AppPalette.of(context);
-      expect(identical(palette, AppPalette.dark), isTrue,
-          reason: '设置存了 dark，但 ThemeData 里挂的还是 light');
+      expect(
+        identical(palette, AppPalette.dark),
+        isTrue,
+        reason: '设置存了 dark，但 ThemeData 里挂的还是 light',
+      );
     });
 
     testWidgets('默认是 light palette', (tester) async {
-      await tester.pumpWidget(App(
-        notifications: NotificationService(),
-        permissionGranted: true,
-        db: _FakeDb(),
-        settings: SettingsService.inMemory(),
-      ));
+      await tester.pumpWidget(
+        App(
+          notifications: NotificationService(),
+          permissionGranted: true,
+          db: _FakeDb(),
+          settings: SettingsService.inMemory(),
+        ),
+      );
       await tester.pumpAndSettle();
 
       final context = tester.element(find.byType(Navigator).first);
@@ -158,19 +179,32 @@ void main() {
     });
 
     test('缺字段/类型错返回 null，透明度越界收敛到范围', () {
-      expect(WallpaperGroup.fromMap({'id': '', 'name': 'x', 'imagePath': 'p'}),
-          isNull);
+      expect(
+        WallpaperGroup.fromMap({'id': '', 'name': 'x', 'imagePath': 'p'}),
+        isNull,
+      );
       expect(WallpaperGroup.fromMap({'id': 'a', 'name': 'x'}), isNull);
       expect(
-          WallpaperGroup.fromMap(
-              {'id': 'a', 'name': 'x', 'imagePath': 'p', 'opacity': 'bad'}),
-          isNotNull);
+        WallpaperGroup.fromMap({
+          'id': 'a',
+          'name': 'x',
+          'imagePath': 'p',
+          'opacity': 'bad',
+        }),
+        isNotNull,
+      );
       final tooTransparent = WallpaperGroup.fromMap({
-        'id': 'a', 'name': 'x', 'imagePath': 'p', 'opacity': 0.1,
+        'id': 'a',
+        'name': 'x',
+        'imagePath': 'p',
+        'opacity': 0.1,
       })!;
       expect(tooTransparent.opacity, WallpaperGroup.minOpacity);
       final tooOpaque = WallpaperGroup.fromMap({
-        'id': 'a', 'name': 'x', 'imagePath': 'p', 'opacity': 1.9,
+        'id': 'a',
+        'name': 'x',
+        'imagePath': 'p',
+        'opacity': 1.9,
       })!;
       expect(tooOpaque.opacity, WallpaperGroup.maxOpacity);
     });
@@ -210,12 +244,14 @@ void main() {
   group('外观页交互（阶段 D）', () {
     testWidgets('能从设置页进入外观页，切夜间后设置真的写入', (tester) async {
       final settings = SettingsService.inMemory();
-      await tester.pumpWidget(App(
-        notifications: NotificationService(),
-        permissionGranted: true,
-        db: _FakeDb(),
-        settings: settings,
-      ));
+      await tester.pumpWidget(
+        App(
+          notifications: NotificationService(),
+          permissionGranted: true,
+          db: _FakeDb(),
+          settings: settings,
+        ),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('我的'));
@@ -243,12 +279,14 @@ void main() {
     testWidgets('切主题回调真的带上目标值', (tester) async {
       final settings = SettingsService.inMemory();
       bool? themeChangedTo;
-      await tester.pumpWidget(MaterialApp(
-        home: AppearanceScreen(
-          settings: settings,
-          onThemeChanged: (dark) => themeChangedTo = dark,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AppearanceScreen(
+            settings: settings,
+            onThemeChanged: (dark) => themeChangedTo = dark,
+          ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('theme_dark')));
@@ -260,4 +298,101 @@ void main() {
       expect(themeChangedTo, isFalse);
     });
   });
+
+  group('日程页壁纸渲染（阶段 E）', () {
+    TimelineEntry task() => const TimelineEntry(
+      key: 'task_1',
+      sourceId: 1,
+      type: EntryType.task,
+      title: '写作业',
+      sortMinutes: 600,
+      timeLabel: '10:00',
+    );
+
+    Widget wrapped(WallpaperGroup? group) => MaterialApp(
+      theme: ThemeData(extensions: const [AppPalette.light]),
+      home: WallpaperConfig(
+        group: group,
+        child: Scaffold(body: TimelineItem(entry: task())),
+      ),
+    );
+
+    testWidgets('无壁纸时卡片不透明、走默认 elevation', (tester) async {
+      await tester.pumpWidget(wrapped(null));
+      final card = tester.widget<Card>(find.byType(Card));
+      // 原样：color=null（走主题不透明色），elevation=null（走默认）
+      expect(card.color, isNull);
+      expect(card.elevation, isNull);
+    });
+
+    testWidgets('有壁纸时卡片半透明且 elevation=0（不脏）', (tester) async {
+      const group = WallpaperGroup(
+        id: 'g',
+        name: '流萤',
+        imagePath: '/fake/path.jpg',
+        opacity: 0.6,
+      );
+      await tester.pumpWidget(wrapped(group));
+      final card = tester.widget<Card>(find.byType(Card));
+      expect(card.color, isNotNull);
+      expect(card.color!.alpha, 153, reason: '0.6 * 255 ≈ 153');
+      expect(card.elevation, 0, reason: '半透明必须关阴影，否则透脏成灰紫');
+    });
+
+    testWidgets('壁纸透明度影响卡片 alpha，不是写死', (tester) async {
+      const group = WallpaperGroup(
+        id: 'g',
+        name: '流萤',
+        imagePath: '/fake/path.jpg',
+        opacity: 0.8,
+      );
+      await tester.pumpWidget(wrapped(group));
+      final card = tester.widget<Card>(find.byType(Card));
+      expect(card.color!.alpha, 204, reason: '0.8 * 255 ≈ 204，和 0.6 的 153 不同');
+    });
+
+    testWidgets('透明度拉满 100% 时卡片完全不透明（照片不透）', (tester) async {
+      const group = WallpaperGroup(
+        id: 'g',
+        name: '流萤',
+        imagePath: '/fake/path.jpg',
+        opacity: 1.0,
+      );
+      await tester.pumpWidget(wrapped(group));
+      final card = tester.widget<Card>(find.byType(Card));
+      expect(card.color, isNull, reason: '100% 走无壁纸的原样逻辑，照片不透过卡片');
+    });
+
+    testWidgets('WallpaperConfig 变化会通知子树重建', (tester) async {
+      bool notified = false;
+      Widget build(bool withWallpaper) => WallpaperConfig(
+        group: withWallpaper
+            ? const WallpaperGroup(
+                id: 'g',
+                name: 'x',
+                imagePath: 'p',
+                opacity: 0.7,
+              )
+            : null,
+        child: _Listener(onNotify: () => notified = true),
+      );
+      await tester.pumpWidget(MaterialApp(home: build(false)));
+      await tester.pumpWidget(MaterialApp(home: build(true)));
+      await tester.pump();
+      expect(notified, isTrue);
+    });
+  });
+}
+
+class _Listener extends StatelessWidget {
+  const _Listener({required this.onNotify});
+
+  final VoidCallback onNotify;
+
+  @override
+  Widget build(BuildContext context) {
+    WallpaperConfig.maybeOf(context);
+    onNotify();
+    return const SizedBox.shrink();
+  }
 }

@@ -4,6 +4,7 @@ import '../appearance/app_palette.dart';
 import '../models/course.dart';
 import '../models/timeline.dart';
 import 'disintegrate/index.dart';
+import 'wallpaper_layer.dart';
 
 Color colorFromHex(String? hex) {
   if (hex == null || hex.isEmpty) return const Color(0xFF1976D2);
@@ -55,8 +56,10 @@ const List<Color> coursePalette = lightCoursePalette;
 ///
 /// 用自己写的哈希而不是 `String.hashCode`：后者在同一进程内稳定，
 /// 但不同 Dart 版本/不同运行之间不保证一致，会让同一门课换次启动就变色。
-Color courseColorFor(TimelineEntry entry,
-    [AppPalette palette = AppPalette.light]) {
+Color courseColorFor(
+  TimelineEntry entry, [
+  AppPalette palette = AppPalette.light,
+]) {
   final hex = entry.colorHex;
   if (hex != null && hex.isNotEmpty) return colorFromHex(hex);
   final colors = palette.coursePalette;
@@ -77,8 +80,10 @@ int _stableHash(String value) {
 /// 而撞色的两门课如果恰好挨着，会让人以为是同一门课。统一分配能保证
 /// 「这一屏能看到的课」两两不同色（课数超过调色板才会重复）。
 /// 用户手动指定过 `color` 的课不参与分配，也不会被别的课抢走。
-Map<String, Color> assignCourseColors(Iterable<Course> courses,
-    [AppPalette palette = AppPalette.light]) {
+Map<String, Color> assignCourseColors(
+  Iterable<Course> courses, [
+  AppPalette palette = AppPalette.light,
+]) {
   final result = <String, Color>{};
   final taken = <Color>{};
   final pending = <Course>[];
@@ -163,13 +168,49 @@ class TimelineItem extends StatelessWidget {
   /// 粒子分布种子，同一条散开/重组要一致才像同一批粉尘。
   final double dissolveSeed;
 
+  /// 卡片底色。cardAlpha=255（无壁纸）时严格走改造前的逻辑；
+  /// 有壁纸时按透明度给一块半透明底色，让照片透出来。
+  Color? _cardColor(
+    bool dimmed,
+    bool isCourse,
+    Color courseColor,
+    AppPalette palette,
+    int cardAlpha,
+  ) {
+    if (cardAlpha == 255) {
+      // 原样：课程卡混出不透明淡色，其余用主题色（null）。
+      return dimmed
+          ? null
+          : (isCourse
+                ? Color.alphaBlend(
+                    courseColor.withAlpha(46),
+                    palette.courseCardBlend,
+                  )
+                : null);
+    }
+    // 有壁纸：课程卡先混色再透明化；其余给半透明的卡片底色。
+    // 完成/过期项不再用 null（null 会走主题的不透明色，把照片盖死）。
+    if (isCourse && !dimmed) {
+      return Color.alphaBlend(
+        courseColor.withAlpha(46),
+        palette.courseCardBlend,
+      ).withAlpha(cardAlpha);
+    }
+    return palette.card.withAlpha(cardAlpha);
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    // 有壁纸时卡片转半透明，让照片从卡片底透出来；没壁纸时保持原样。
+    // 关键：半透明卡片必须 elevation=0，否则 Card 自带阴影从底下透上来，
+    // 淡色块会脏成灰紫（老坑，见 MEMORY）。
+    final wallpaper = WallpaperConfig.maybeOf(context)?.group;
+    final hasWallpaper = wallpaper != null;
+    final cardAlpha = hasWallpaper ? (wallpaper.opacity * 255).round() : 255;
     // 以前这里是 colorFromHex(entry.colorHex)，没设色的课一律回落到默认蓝，
     // 于是日程页满屏一样的蓝条、跟课表的花色对不上。
-    final color =
-        courseColors?[entry.title] ?? courseColorFor(entry, palette);
+    final color = courseColors?[entry.title] ?? courseColorFor(entry, palette);
     final isCourse = entry.type == EntryType.course;
     final isOverdue = state == EntryState.overdue;
     final isDone = state == EntryState.done;
@@ -197,11 +238,11 @@ class TimelineItem extends StatelessWidget {
       // 必须用 alphaBlend 先跟白底混成**不透明**色。直接给带 alpha 的颜色
       // （哪怕 alpha 只有 30）卡片等于半透明，自己的阴影会从底下透上来，
       // 淡粉淡绿全变成一片灰紫——真机截图一眼就看得出来。
-      color: dimmed
-          ? null
-          : (isCourse
-                ? Color.alphaBlend(color.withAlpha(46), palette.courseCardBlend)
-                : null),
+      // 课程卡那层淡色必须先和底混成不透明；有壁纸时再把整块按比例透明化。
+      color: _cardColor(dimmed, isCourse, color, palette, cardAlpha),
+      // 半透明时关掉阴影（elevation=0），否则阴影透上来把淡色染脏。
+      // 无壁纸时传 null 走 Card 默认，保持改造前的观感。
+      elevation: hasWallpaper ? 0 : null,
       // Material 3 的 Card 会再叠一层 surfaceTint（主题紫），这里关掉。
       surfaceTintColor: Colors.transparent,
       child: ListTile(
@@ -220,9 +261,7 @@ class TimelineItem extends StatelessWidget {
             : IconButton(
                 key: Key('toggle_${entry.key}'),
                 icon: Icon(
-                  isDone
-                      ? Icons.check_circle
-                      : Icons.radio_button_unchecked,
+                  isDone ? Icons.check_circle : Icons.radio_button_unchecked,
                 ),
                 color: isDone ? palette.doneTitle : palette.iconInk,
                 onPressed: () => onToggleTask?.call(entry),
@@ -235,10 +274,7 @@ class TimelineItem extends StatelessWidget {
           ),
         ),
         subtitle: Text(
-          [
-            entry.timeLabel,
-            if (location.isNotEmpty) location,
-          ].join('  ·  '),
+          [entry.timeLabel, if (location.isNotEmpty) location].join('  ·  '),
           style: TextStyle(color: dimmed ? palette.doneSubtitle : null),
         ),
         trailing: Row(

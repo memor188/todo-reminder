@@ -15,6 +15,7 @@ import 'services/notification_service.dart';
 import 'services/reminder_service.dart';
 import 'services/settings_service.dart';
 import 'widgets/disintegrate/index.dart';
+import 'widgets/wallpaper_layer.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -153,72 +154,84 @@ class _AppState extends State<App> {
   }
 
   ThemeData _buildTheme(AppPalette p) => ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF1976D2),
-          surface: p.background,
-          brightness: identical(p, AppPalette.dark)
-              ? Brightness.dark
-              : Brightness.light,
-        ),
-        scaffoldBackgroundColor: p.background,
-        // 事件/任务卡走主题色，课程卡由 TimelineItem 自己上淡色。
-        // surfaceTint 必须关掉，否则 M3 又叠一层主题紫把背景染灰。
-        cardTheme: CardThemeData(
-          color: p.card,
-          surfaceTintColor: Colors.transparent,
-        ),
-        // 底栏默认走 M3 的 surfaceContainer（偏冷灰蓝），不跟着主题背景走，
-        // 显式改成同色，免得像贴了块不合的色板。
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: p.card,
-          indicatorColor: p.selectedChip.withAlpha(40),
-          surfaceTintColor: Colors.transparent,
-        ),
-        extensions: [p],
-        useMaterial3: true,
-      );
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: const Color(0xFF1976D2),
+      surface: p.background,
+      brightness: identical(p, AppPalette.dark)
+          ? Brightness.dark
+          : Brightness.light,
+    ),
+    scaffoldBackgroundColor: p.background,
+    // 事件/任务卡走主题色，课程卡由 TimelineItem 自己上淡色。
+    // surfaceTint 必须关掉，否则 M3 又叠一层主题紫把背景染灰。
+    cardTheme: CardThemeData(
+      color: p.card,
+      surfaceTintColor: Colors.transparent,
+    ),
+    // 底栏默认走 M3 的 surfaceContainer（偏冷灰蓝），不跟着主题背景走，
+    // 显式改成同色，免得像贴了块不合的色板。
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: p.card,
+      indicatorColor: p.selectedChip.withAlpha(40),
+      surfaceTintColor: Colors.transparent,
+    ),
+    extensions: [p],
+    useMaterial3: true,
+  );
 
   @override
   Widget build(BuildContext context) {
+    // 有壁纸时底栏跟着半透明，否则传 null 用 theme 默认（视觉零变化）。
+    final activeWallpaper = _index == 0
+        ? widget.settings.activeWallpaper
+        : null;
+    final navAlpha = activeWallpaper == null
+        ? null
+        : (activeWallpaper.opacity * 255).round();
+
     return MaterialApp(
       navigatorKey: _navigatorKey,
       title: '待办',
       debugShowCheckedModeBanner: false,
       theme: _buildTheme(_palette),
       home: Scaffold(
-        body: SafeArea(
-          child: IndexedStack(
-            index: _index,
-            children: [
-              ScheduleScreen(
-                key: ValueKey('schedule_$_scheduleVersion'),
-                db: widget.db,
-                notifications: widget.notifications,
-                permissionGranted: widget.permissionGranted,
-                onOpenEntry: _openEntry,
-              ),
-              TimetableScreen(
-                key: ValueKey('timetable_$_scheduleVersion'),
-                db: widget.db,
-                settings: widget.settings,
-                onOpenEntry: _openEntry,
-              ),
-              SettingsScreen(
-                settings: widget.settings,
-                db: widget.db,
-                notifications: widget.notifications,
-                onThemeChanged: setDarkTheme,
-                onWallpaperChanged: () {
-                  if (mounted) setState(() => _scheduleVersion++);
-                },
-                onDataChanged: () {
-                  setState(() => _scheduleVersion++);
-                  // 恢复备份 / 导入课表只写库不排闹钟，这里必须整体重排一次，
-                  // 否则用户看到满满一屏日程，实际一条都不会响。
-                  unawaited(_syncReminders());
-                },
-              ),
-            ],
+        body: WallpaperLayer(
+          settings: widget.settings,
+          isSchedulePage: _index == 0,
+          child: SafeArea(
+            child: IndexedStack(
+              index: _index,
+              children: [
+                ScheduleScreen(
+                  key: ValueKey('schedule_$_scheduleVersion'),
+                  db: widget.db,
+                  notifications: widget.notifications,
+                  permissionGranted: widget.permissionGranted,
+                  onOpenEntry: _openEntry,
+                ),
+                TimetableScreen(
+                  key: ValueKey('timetable_$_scheduleVersion'),
+                  db: widget.db,
+                  settings: widget.settings,
+                  onOpenEntry: _openEntry,
+                ),
+                SettingsScreen(
+                  settings: widget.settings,
+                  db: widget.db,
+                  notifications: widget.notifications,
+                  onThemeChanged: setDarkTheme,
+                  onWallpaperChanged: () {
+                    if (mounted) setState(() => _scheduleVersion++);
+                  },
+                  onDataChanged: () {
+                    setState(() => _scheduleVersion++);
+                    // 恢复备份 / 导入课表只写库不排闹钟，这里必须整体重排一次，
+                    // 否则用户看到满满一屏日程，实际一条都不会响。
+                    unawaited(_syncReminders());
+                  },
+                ),
+              ],
+            ),
           ),
         ),
         // 2026-11-21 用户要求：AI 录入入口放在日程页，位于加号左边。
@@ -244,6 +257,10 @@ class _AppState extends State<App> {
               )
             : null,
         bottomNavigationBar: NavigationBar(
+          backgroundColor: navAlpha == null
+              ? null
+              : _palette.card.withAlpha(navAlpha),
+          surfaceTintColor: Colors.transparent,
           selectedIndex: _index,
           onDestinationSelected: (value) => setState(() => _index = value),
           destinations: const [

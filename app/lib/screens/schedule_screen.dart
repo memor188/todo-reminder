@@ -9,6 +9,7 @@ import '../services/notification_service.dart';
 import '../services/reminder_service.dart';
 import '../widgets/day_timeline_list.dart';
 import '../widgets/timeline_item.dart';
+import '../widgets/wallpaper_layer.dart';
 
 /// 日程页（2026-11-22 改版）。
 ///
@@ -250,8 +251,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     );
   }
 
-  Widget _dayChip(DateTime day, int index,
-      {required AppPalette palette, required bool isSelected}) {
+  Widget _dayChip(
+    DateTime day,
+    int index, {
+    required AppPalette palette,
+    required bool isSelected,
+  }) {
+    final wallpaper = WallpaperConfig.maybeOf(context)?.group;
+    final chipAlpha = wallpaper == null
+        ? 255
+        : (wallpaper.opacity * 255).round();
     return GestureDetector(
       key: Key('day_${dateKey(day)}'),
       onTap: () => setState(() {
@@ -263,7 +272,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
         child: Container(
           decoration: BoxDecoration(
-            color: isSelected ? palette.selectedChip : palette.chip,
+            color: isSelected
+                ? palette.selectedChip
+                : palette.chip.withAlpha(chipAlpha),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Column(
